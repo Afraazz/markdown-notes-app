@@ -1,0 +1,728 @@
+
+import { useMemo, useState } from "react";
+import {
+  Search,
+  Plus,
+  Pin,
+  FileText,
+  Hash,
+  Settings,
+  Moon,
+  Sun,
+  MoreHorizontal,
+  Clock3,
+  Menu,
+  X,
+  PanelLeftClose,
+} from "lucide-react";
+
+import { sampleNotes } from "./data/sampleNotes";
+import type { Note } from "./types/note";
+
+function App() {
+  const [notes, setNotes] = useState<Note[]>(sampleNotes);
+  const [activeId, setActiveId] = useState("note-1");
+  const [search, setSearch] = useState("");
+  const [dark, setDark] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<
+    "sidebar" | "notes" | "editor"
+  >("editor");
+
+  const activeNote = notes.find((note) => note.id === activeId);
+
+  const filteredNotes = useMemo(() => {
+    return notes
+      .filter((note) => {
+        const query = search.toLowerCase();
+
+        return (
+          note.title.toLowerCase().includes(query) ||
+          note.content.toLowerCase().includes(query) ||
+          note.tags.some((tag) =>
+            tag.toLowerCase().includes(query)
+          )
+        );
+      })
+      .sort(
+        (a, b) => Number(b.isPinned) - Number(a.isPinned)
+      );
+  }, [notes, search]);
+
+  const createNote = () => {
+    const now = new Date().toISOString();
+
+    const newNote: Note = {
+      id: crypto.randomUUID(),
+      title: "Untitled",
+      content: "",
+      tags: [],
+      isPinned: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setNotes((previous) => [newNote, ...previous]);
+    setActiveId(newNote.id);
+    setMobilePanel("editor");
+  };
+
+  const updateNote = (
+    field: "title" | "content",
+    value: string
+  ) => {
+    setNotes((previous) =>
+      previous.map((note) =>
+        note.id === activeId
+          ? {
+              ...note,
+              [field]: value,
+              updatedAt: new Date().toISOString(),
+            }
+          : note
+      )
+    );
+  };
+
+  const togglePin = () => {
+    setNotes((previous) =>
+      previous.map((note) =>
+        note.id === activeId
+          ? { ...note, isPinned: !note.isPinned }
+          : note
+      )
+    );
+  };
+
+  const theme = dark
+    ? "bg-[#151714] text-[#E9EDE5]"
+    : "bg-[#FAFAF8] text-[#252820]";
+
+  const sidebarTheme = dark
+    ? "bg-[#191C18] border-white/10"
+    : "bg-[#F5F5F1] border-black/[0.07]";
+
+  const panelTheme = dark
+    ? "bg-[#191C18] border-white/10"
+    : "bg-white border-black/[0.07]";
+
+  const mutedHover = dark
+    ? "hover:bg-white/5"
+    : "hover:bg-black/5";
+
+  const tagTheme = dark
+    ? "bg-[#303B2E] text-[#C5D9BA]"
+    : "bg-[#E9EEE6] text-[#526B4D]";
+
+  return (
+    <main
+      className={`h-dvh w-full overflow-hidden ${theme} transition-colors duration-300`}
+    >
+      <div className="flex h-full min-h-0 min-w-0">
+
+        {/* SIDEBAR */}
+
+        <aside
+          className={`flex h-full w-[245px] min-h-0 shrink-0 flex-col overflow-y-auto border-r p-5 ${sidebarTheme} max-md:hidden`}
+        >
+          {/* BRAND */}
+
+          <div className="mb-10 flex shrink-0 items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#354A35] text-white">
+                <FileText size={19} />
+              </div>
+
+              <span className="text-xl font-semibold tracking-tight">
+                notes<span className="text-[#83A778]">.</span>
+              </span>
+            </div>
+
+            <PanelLeftClose
+              size={17}
+              className="text-gray-400"
+            />
+          </div>
+
+          {/* NEW NOTE */}
+
+          <button
+            onClick={createNote}
+            className="mb-7 flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#354A35] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#456045] active:scale-[0.98]"
+          >
+            <Plus size={17} />
+            New note
+          </button>
+
+          {/* WORKSPACE */}
+
+          <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
+            Workspace
+          </p>
+
+          <nav className="shrink-0 space-y-1">
+            <button
+              onClick={() => setSearch("")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                dark
+                  ? "bg-[#303B2E] text-[#DCE9D5]"
+                  : "bg-[#E8EDE4] text-[#354A35]"
+              }`}
+            >
+              <FileText size={17} />
+              All notes
+              <span className="ml-auto text-xs">
+                {notes.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setSearch("")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+            >
+              <Pin size={16} />
+              Pinned
+            </button>
+
+            <button
+              onClick={() => setSearch("")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+            >
+              <Clock3 size={16} />
+              Recent
+            </button>
+          </nav>
+
+          {/* TAGS */}
+
+          <div className="mb-3 mt-10 flex shrink-0 items-center justify-between px-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
+              Your tags
+            </p>
+
+            <Plus size={15} className="text-gray-400" />
+          </div>
+
+          <div className="shrink-0 space-y-1">
+            {[
+              "Personal",
+              "Development",
+              "Projects",
+              "Learning",
+              "Work",
+            ].map((tag) => (
+              <button
+                key={tag}
+                onClick={() => setSearch(tag)}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-500 transition ${mutedHover}`}
+              >
+                <Hash size={15} />
+                {tag}
+              </button>
+            ))}
+          </div>
+
+          {/* BOTTOM SETTINGS */}
+
+          <div className="mt-auto shrink-0 pt-10">
+            <button
+              onClick={() => setDark(!dark)}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+            >
+              {dark ? (
+                <Sun size={17} />
+              ) : (
+                <Moon size={17} />
+              )}
+
+              {dark ? "Light appearance" : "Dark appearance"}
+            </button>
+
+            <button
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+            >
+              <Settings size={17} />
+              Settings
+            </button>
+          </div>
+        </aside>
+
+        {/* NOTES LIST */}
+
+        <section
+          className={`flex h-full w-[320px] min-h-0 shrink-0 flex-col overflow-y-auto border-r ${panelTheme} max-md:w-full max-md:border-r-0 ${
+            mobilePanel !== "notes" ? "max-md:hidden" : ""
+          }`}
+        >
+          <div className="p-6">
+
+            {/* NOTES HEADER */}
+
+            <div className="mb-7 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-gray-400">
+                  MY WORKSPACE
+                </p>
+
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+                  All notes
+                </h1>
+              </div>
+
+              <button
+                onClick={createNote}
+                className="rounded-xl bg-[#354A35] p-2.5 text-white transition hover:bg-[#456045] active:scale-95"
+              >
+                <Plus size={19} />
+              </button>
+            </div>
+
+            {/* SEARCH */}
+
+            <div
+              className={`flex items-center gap-2 rounded-xl border px-3 py-3 ${
+                dark
+                  ? "border-white/10 bg-white/5"
+                  : "border-gray-200 bg-[#FAFAF8]"
+              }`}
+            >
+              <Search
+                size={17}
+                className="shrink-0 text-gray-400"
+              />
+
+              <input
+                value={search}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
+                placeholder="Search your notes..."
+                className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-gray-400"
+              />
+
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  className="text-gray-400"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+
+            {/* NOTES COUNT */}
+
+            <div className="mb-4 mt-7 flex items-center justify-between">
+              <span className="text-xs font-medium text-gray-400">
+                {filteredNotes.length} NOTES
+              </span>
+
+              <MoreHorizontal
+                size={18}
+                className="text-gray-400"
+              />
+            </div>
+
+            {/* NOTE CARDS */}
+
+            <div className="space-y-2">
+              {filteredNotes.map((note) => (
+                <button
+                  key={note.id}
+                  onClick={() => {
+                    setActiveId(note.id);
+                    setMobilePanel("editor");
+                  }}
+                  className={`w-full rounded-xl border p-4 text-left transition duration-200 ${
+                    activeId === note.id
+                      ? dark
+                        ? "border-[#6C8965] bg-[#263126]"
+                        : "border-[#CBD8C6] bg-[#F3F6F0]"
+                      : dark
+                        ? "border-transparent hover:bg-white/5"
+                        : "border-transparent hover:bg-gray-50"
+                  }`}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold">
+                      {note.title}
+                    </span>
+
+                    {note.isPinned && (
+                      <Pin
+                        size={14}
+                        className="shrink-0 text-[#83A778]"
+                      />
+                    )}
+                  </div>
+
+                  <p className="mb-3 line-clamp-2 text-xs leading-5 text-gray-400">
+                    {note.content.replace(/[#*`>-]/g, "")}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {note.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className={`rounded-md px-2 py-1 text-[10px] ${tagTheme}`}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+
+                    <span className="ml-auto text-[10px] text-gray-400">
+                      {new Date(
+                        note.updatedAt
+                      ).toLocaleDateString()}
+                    </span>
+                  </div>
+                </button>
+              ))}
+
+              {filteredNotes.length === 0 && (
+                <p className="py-10 text-center text-sm text-gray-400">
+                  No notes found.
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* EDITOR */}
+
+        <section
+          className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${
+            mobilePanel !== "editor" ? "max-md:hidden" : ""
+          }`}
+        >
+          {/* EDITOR HEADER */}
+
+          <header
+            className={`sticky top-0 z-10 flex h-[68px] min-h-[68px] shrink-0 items-center justify-between border-b px-7 backdrop-blur-xl ${
+              dark
+                ? "border-white/10 bg-[#191C18]/95"
+                : "border-black/[0.07] bg-white/95"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-3 text-xs text-gray-400">
+              <span>All notes</span>
+              <span>/</span>
+
+              <span className="truncate text-current">
+                {activeNote?.title || "No note selected"}
+              </span>
+            </div>
+
+            <div className="ml-3 flex shrink-0 items-center gap-3">
+              <span className="hidden text-xs text-[#83A778] sm:inline">
+                Workspace preview
+              </span>
+
+              <button
+                onClick={togglePin}
+                disabled={!activeNote}
+                title="Pin note"
+                className={`rounded-lg p-2 transition ${mutedHover} ${
+                  activeNote?.isPinned
+                    ? "text-[#83A778]"
+                    : "text-gray-400"
+                }`}
+              >
+                <Pin size={18} />
+              </button>
+
+              <button
+                title="More options"
+                className={`rounded-lg p-2 text-gray-400 transition ${mutedHover}`}
+              >
+                <MoreHorizontal size={19} />
+              </button>
+            </div>
+          </header>
+
+          {/* EDITOR CONTENT */}
+
+          {activeNote ? (
+            <div className="mx-auto w-full max-w-4xl px-8 py-12 pb-28 max-sm:px-5">
+
+              {/* NOTE TAGS AND DATE */}
+
+              <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                {activeNote.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`rounded-md px-2.5 py-1 ${tagTheme}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+
+                <span className="ml-auto whitespace-nowrap">
+                  <Clock3
+                    size={13}
+                    className="mr-1 inline"
+                  />
+                  Edited recently
+                </span>
+              </div>
+
+              {/* NOTE TITLE */}
+
+              <input
+                value={activeNote.title}
+                onChange={(event) =>
+                  updateNote("title", event.target.value)
+                }
+                placeholder="Untitled"
+                className="mb-7 w-full bg-transparent text-4xl font-semibold tracking-tight outline-none placeholder:text-gray-300 max-sm:text-3xl"
+              />
+
+              {/* MARKDOWN TOOLBAR - MODULE 3 */}
+
+              <div
+                className={`mb-4 flex flex-wrap items-center gap-1 rounded-xl border p-2 ${
+                  dark
+                    ? "border-white/10 bg-white/5"
+                    : "border-gray-200 bg-white"
+                }`}
+              >
+                {[
+                  "B",
+                  "I",
+                  "U",
+                  "H1",
+                  "H2",
+                  "•",
+                  "1.",
+                  "↗",
+                  "</>",
+                ].map((item) => (
+                  <button
+                    key={item}
+                    disabled
+                    title={item}
+                    className="rounded-md px-3 py-2 text-xs font-semibold text-gray-400"
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              {/* MARKDOWN INPUT */}
+
+              <textarea
+                value={activeNote.content}
+                onChange={(event) =>
+                  updateNote("content", event.target.value)
+                }
+                placeholder="Start writing your thoughts..."
+                className={`min-h-[55vh] w-full resize-y bg-transparent text-[15px] leading-8 outline-none placeholder:text-gray-400 ${
+                  dark
+                    ? "text-[#DCE2D7]"
+                    : "text-[#555B50]"
+                }`}
+              />
+
+              {/* EDITOR FOOTER */}
+
+              <div
+                className={`mt-5 flex items-center justify-between border-t pt-4 text-xs text-gray-400 ${
+                  dark
+                    ? "border-white/10"
+                    : "border-black/[0.07]"
+                }`}
+              >
+                <span>Markdown editor</span>
+
+                <span>
+                  {
+                    activeNote.content
+                      .trim()
+                      .split(/\s+/)
+                      .filter(Boolean).length
+                  }{" "}
+                  words
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center text-gray-400">
+              <FileText size={40} strokeWidth={1} />
+
+              <p className="mt-4 text-sm">
+                Select a note to start writing
+              </p>
+
+              <button
+                onClick={createNote}
+                className="mt-5 rounded-xl bg-[#354A35] px-5 py-2.5 text-sm text-white transition hover:bg-[#456045]"
+              >
+                Create a note
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* MOBILE NAVIGATION */}
+
+      <div
+        className={`fixed bottom-0 left-0 z-20 hidden w-full border-t p-3 pb-[max(12px,env(safe-area-inset-bottom))] max-md:flex ${
+          dark
+            ? "border-white/10 bg-[#191C18]"
+            : "border-gray-200 bg-white"
+        }`}
+      >
+        {[
+          {
+            id: "sidebar",
+            icon: Menu,
+            label: "Menu",
+          },
+          {
+            id: "notes",
+            icon: FileText,
+            label: "Notes",
+          },
+          {
+            id: "editor",
+            icon: Plus,
+            label: "Editor",
+          },
+        ].map(({ id, icon: Icon, label }) => (
+          <button
+            key={id}
+            onClick={() => {
+              if (id === "sidebar") {
+                setMobilePanel("sidebar");
+              } else if (id === "editor" && !activeNote) {
+                createNote();
+              } else {
+                setMobilePanel(
+                  id as "notes" | "editor"
+                );
+              }
+            }}
+            className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-xs transition ${
+              mobilePanel === id
+                ? "text-[#83A778]"
+                : "text-gray-400"
+            }`}
+          >
+            <Icon size={19} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* MOBILE SIDEBAR DRAWER */}
+
+      {mobilePanel === "sidebar" && (
+        <div className="fixed inset-0 z-30 hidden max-md:block">
+          <button
+            aria-label="Close menu"
+            onClick={() => setMobilePanel("notes")}
+            className="absolute inset-0 bg-black/40"
+          />
+
+          <aside
+            className={`absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col overflow-y-auto border-r p-5 shadow-2xl ${
+              dark
+                ? "border-white/10 bg-[#191C18]"
+                : "border-gray-200 bg-[#F5F5F1]"
+            }`}
+          >
+            <div className="mb-10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#354A35] text-white">
+                  <FileText size={19} />
+                </div>
+
+                <span className="text-xl font-semibold">
+                  notes<span className="text-[#83A778]">.</span>
+                </span>
+              </div>
+
+              <button
+                onClick={() => setMobilePanel("notes")}
+                className="rounded-lg p-2 text-gray-400 hover:bg-black/5"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <button
+              onClick={createNote}
+              className="mb-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#354A35] px-4 py-3 text-sm font-medium text-white"
+            >
+              <Plus size={17} />
+              New note
+            </button>
+
+            <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
+              Workspace
+            </p>
+
+            <button
+              onClick={() => {
+                setSearch("");
+                setMobilePanel("notes");
+              }}
+              className={`mb-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                dark
+                  ? "bg-[#303B2E] text-[#DCE9D5]"
+                  : "bg-[#E8EDE4] text-[#354A35]"
+              }`}
+            >
+              <FileText size={17} />
+              All notes
+              <span className="ml-auto">{notes.length}</span>
+            </button>
+
+            <p className="mb-3 mt-8 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
+              Your tags
+            </p>
+
+            {[
+              "Personal",
+              "Development",
+              "Projects",
+              "Learning",
+              "Work",
+            ].map((tag) => (
+              <button
+                key={tag}
+                onClick={() => {
+                  setSearch(tag);
+                  setMobilePanel("notes");
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 ${mutedHover}`}
+              >
+                <Hash size={15} />
+                {tag}
+              </button>
+            ))}
+
+            <div className="mt-auto pt-10">
+              <button
+                onClick={() => setDark(!dark)}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-500"
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+                {dark ? "Light appearance" : "Dark appearance"}
+              </button>
+
+              <button
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-500"
+              >
+                <Settings size={17} />
+                Settings
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default App;
