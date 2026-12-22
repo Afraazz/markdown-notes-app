@@ -16,12 +16,21 @@ import {
   PanelLeftClose,
 } from "lucide-react";
 
-import { sampleNotes } from "./data/sampleNotes";
-import type { Note } from "./types/note";
+import { useNotesStore } from "./store/useNotesStore";
 
 function App() {
-  const [notes, setNotes] = useState<Note[]>(sampleNotes);
-  const [activeId, setActiveId] = useState("note-1");
+  // Zustand global state
+  const notes = useNotesStore((state) => state.notes);
+  const activeId = useNotesStore((state) => state.activeNoteId);
+
+  // Zustand actions
+  const addNote = useNotesStore((state) => state.addNote);
+  const updateStoreNote = useNotesStore((state) => state.updateNote);
+  const deleteNote = useNotesStore((state) => state.deleteNote);
+  const selectNote = useNotesStore((state) => state.selectNote);
+  const toggleStorePin = useNotesStore((state) => state.togglePin);
+
+  // Local UI state
   const [search, setSearch] = useState("");
   const [dark, setDark] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<
@@ -30,11 +39,12 @@ function App() {
 
   const activeNote = notes.find((note) => note.id === activeId);
 
+  // Search notes
   const filteredNotes = useMemo(() => {
+    const query = search.toLowerCase().trim();
+
     return notes
       .filter((note) => {
-        const query = search.toLowerCase();
-
         return (
           note.title.toLowerCase().includes(query) ||
           note.content.toLowerCase().includes(query) ||
@@ -48,51 +58,45 @@ function App() {
       );
   }, [notes, search]);
 
+  // Create note using Zustand
   const createNote = () => {
-    const now = new Date().toISOString();
-
-    const newNote: Note = {
-      id: crypto.randomUUID(),
-      title: "Untitled",
-      content: "",
-      tags: [],
-      isPinned: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    setNotes((previous) => [newNote, ...previous]);
-    setActiveId(newNote.id);
+    addNote();
     setMobilePanel("editor");
   };
 
+  // Update active note using Zustand
   const updateNote = (
     field: "title" | "content",
     value: string
   ) => {
-    setNotes((previous) =>
-      previous.map((note) =>
-        note.id === activeId
-          ? {
-              ...note,
-              [field]: value,
-              updatedAt: new Date().toISOString(),
-            }
-          : note
-      )
-    );
+    if (!activeId) return;
+
+    updateStoreNote(activeId, {
+      [field]: value,
+    });
   };
 
+  // Pin / unpin active note
   const togglePin = () => {
-    setNotes((previous) =>
-      previous.map((note) =>
-        note.id === activeId
-          ? { ...note, isPinned: !note.isPinned }
-          : note
-      )
-    );
+    if (!activeId) return;
+
+    toggleStorePin(activeId);
   };
 
+  // Delete active note
+  const handleDeleteNote = () => {
+    if (!activeId) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this note?"
+    );
+
+    if (confirmed) {
+      deleteNote(activeId);
+    }
+  };
+
+  // Theme styles
   const theme = dark
     ? "bg-[#151714] text-[#E9EDE5]"
     : "bg-[#FAFAF8] text-[#252820]";
@@ -161,7 +165,10 @@ function App() {
 
           <nav className="shrink-0 space-y-1">
             <button
-              onClick={() => setSearch("")}
+              onClick={() => {
+                setSearch("");
+                setMobilePanel("notes");
+              }}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                 dark
                   ? "bg-[#303B2E] text-[#DCE9D5]"
@@ -212,7 +219,10 @@ function App() {
             ].map((tag) => (
               <button
                 key={tag}
-                onClick={() => setSearch(tag)}
+                onClick={() => {
+                  setSearch(tag);
+                  setMobilePanel("notes");
+                }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-500 transition ${mutedHover}`}
               >
                 <Hash size={15} />
@@ -270,6 +280,7 @@ function App() {
 
               <button
                 onClick={createNote}
+                title="Create new note"
                 className="rounded-xl bg-[#354A35] p-2.5 text-white transition hover:bg-[#456045] active:scale-95"
               >
                 <Plus size={19} />
@@ -303,6 +314,7 @@ function App() {
                 <button
                   onClick={() => setSearch("")}
                   className="text-gray-400"
+                  title="Clear search"
                 >
                   <X size={15} />
                 </button>
@@ -329,7 +341,7 @@ function App() {
                 <button
                   key={note.id}
                   onClick={() => {
-                    setActiveId(note.id);
+                    selectNote(note.id);
                     setMobilePanel("editor");
                   }}
                   className={`w-full rounded-xl border p-4 text-left transition duration-200 ${
@@ -344,7 +356,7 @@ function App() {
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-semibold">
-                      {note.title}
+                      {note.title || "Untitled"}
                     </span>
 
                     {note.isPinned && (
@@ -420,19 +432,25 @@ function App() {
               <button
                 onClick={togglePin}
                 disabled={!activeNote}
-                title="Pin note"
+                title={
+                  activeNote?.isPinned
+                    ? "Unpin note"
+                    : "Pin note"
+                }
                 className={`rounded-lg p-2 transition ${mutedHover} ${
                   activeNote?.isPinned
                     ? "text-[#83A778]"
                     : "text-gray-400"
-                }`}
+                } disabled:opacity-30`}
               >
                 <Pin size={18} />
               </button>
 
               <button
-                title="More options"
-                className={`rounded-lg p-2 text-gray-400 transition ${mutedHover}`}
+                onClick={handleDeleteNote}
+                disabled={!activeNote}
+                title="Delete note"
+                className={`rounded-lg p-2 text-gray-400 transition hover:text-red-500 ${mutedHover} disabled:opacity-30`}
               >
                 <MoreHorizontal size={19} />
               </button>
@@ -675,7 +693,9 @@ function App() {
             >
               <FileText size={17} />
               All notes
-              <span className="ml-auto">{notes.length}</span>
+              <span className="ml-auto">
+                {notes.length}
+              </span>
             </button>
 
             <p className="mb-3 mt-8 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
