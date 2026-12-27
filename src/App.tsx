@@ -1,5 +1,6 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import {
   Search,
   Plus,
@@ -17,6 +18,11 @@ import {
 } from "lucide-react";
 
 import { useNotesStore } from "./store/useNotesStore";
+import MarkdownToolbar from "./components/MarkdownToolbar";
+import MarkdownPreview from "./components/MarkdownPreview";
+import { formatMarkdown } from "./utils/markdown";
+import type { MarkdownFormat } from "./utils/markdown";
+import { useDebounce } from "./hooks/useDebounce";
 
 function App() {
   // Zustand global state
@@ -39,6 +45,120 @@ function App() {
 
   const activeNote = notes.find((note) => note.id === activeId);
 
+  // Local editor draft
+  const [draft, setDraft] = useState({
+    noteId: activeId,
+    content: activeNote?.content ?? "",
+  });
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Debounced content for autosave
+  const debouncedContent = useDebounce(draft.content, 600);
+
+  // Use the current note's draft only
+  const editorContent =
+    draft.noteId === activeId
+      ? draft.content
+      : activeNote?.content ?? "";
+
+  // Load content when switching notes
+  useEffect(() => {
+    setDraft({
+      noteId: activeNote?.id ?? null,
+      content: activeNote?.content ?? "",
+    });
+  }, [activeId]);
+
+  // Save content after the user stops typing
+  useEffect(() => {
+    if (!activeId || draft.noteId !== activeId) return;
+    if (debouncedContent !== draft.content) return;
+
+    const currentNote = notes.find((note) => note.id === activeId);
+
+    if (currentNote && currentNote.content !== debouncedContent) {
+      updateStoreNote(activeId, { content: debouncedContent });
+    }
+  }, [
+    activeId,
+    draft.noteId,
+    draft.content,
+    debouncedContent,
+    notes,
+    updateStoreNote,
+  ]);
+
+  // Save the current draft immediately when leaving a note
+  const saveCurrentDraft = () => {
+    if (!draft.noteId) return;
+
+    const currentNote = notes.find(
+      (note) => note.id === draft.noteId
+    );
+
+    if (currentNote && currentNote.content !== draft.content) {
+      updateStoreNote(draft.noteId, {
+        content: draft.content,
+      });
+    }
+  };
+
+  // Update local editor content
+  const handleContentChange = (value: string) => {
+    if (!activeId) return;
+
+    setDraft({
+      noteId: activeId,
+      content: value,
+    });
+  };
+
+  // Apply Markdown formatting
+  const handleFormat = (format: MarkdownFormat) => {
+    if (!activeId) return;
+
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const result = formatMarkdown(
+      editorContent,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      format
+    );
+
+    handleContentChange(result.text);
+
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(
+        result.selectionStart,
+        result.selectionEnd
+      );
+    });
+  };
+
+  // Keyboard shortcuts
+  const handleEditorKeyDown = (
+    event: KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (!(event.ctrlKey || event.metaKey)) return;
+
+    const shortcuts: Record<string, MarkdownFormat> = {
+      b: "bold",
+      i: "italic",
+      u: "underline",
+    };
+
+    const format = shortcuts[event.key.toLowerCase()];
+
+    if (format) {
+      event.preventDefault();
+      handleFormat(format);
+    }
+  };
+
   // Search notes
   const filteredNotes = useMemo(() => {
     const query = search.toLowerCase().trim();
@@ -58,21 +178,26 @@ function App() {
       );
   }, [notes, search]);
 
-  // Create note using Zustand
+  // Create note
   const createNote = () => {
+    saveCurrentDraft();
     addNote();
     setMobilePanel("editor");
   };
 
-  // Update active note using Zustand
-  const updateNote = (
-    field: "title" | "content",
-    value: string
-  ) => {
+  // Select a note
+  const handleSelectNote = (noteId: string) => {
+    saveCurrentDraft();
+    selectNote(noteId);
+    setMobilePanel("editor");
+  };
+
+  // Update note title
+  const updateNoteTitle = (value: string) => {
     if (!activeId) return;
 
     updateStoreNote(activeId, {
-      [field]: value,
+      title: value,
     });
   };
 
@@ -124,12 +249,10 @@ function App() {
       <div className="flex h-full min-h-0 min-w-0">
 
         {/* SIDEBAR */}
-
         <aside
           className={`flex h-full w-[245px] min-h-0 shrink-0 flex-col overflow-y-auto border-r p-5 ${sidebarTheme} max-md:hidden`}
         >
           {/* BRAND */}
-
           <div className="mb-10 flex shrink-0 items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#354A35] text-white">
@@ -148,7 +271,6 @@ function App() {
           </div>
 
           {/* NEW NOTE */}
-
           <button
             onClick={createNote}
             className="mb-7 flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#354A35] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#456045] active:scale-[0.98]"
@@ -158,7 +280,6 @@ function App() {
           </button>
 
           {/* WORKSPACE */}
-
           <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
             Workspace
           </p>
@@ -200,7 +321,6 @@ function App() {
           </nav>
 
           {/* TAGS */}
-
           <div className="mb-3 mt-10 flex shrink-0 items-center justify-between px-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
               Your tags
@@ -232,7 +352,6 @@ function App() {
           </div>
 
           {/* BOTTOM SETTINGS */}
-
           <div className="mt-auto shrink-0 pt-10">
             <button
               onClick={() => setDark(!dark)}
@@ -257,16 +376,13 @@ function App() {
         </aside>
 
         {/* NOTES LIST */}
-
         <section
           className={`flex h-full w-[320px] min-h-0 shrink-0 flex-col overflow-y-auto border-r ${panelTheme} max-md:w-full max-md:border-r-0 ${
             mobilePanel !== "notes" ? "max-md:hidden" : ""
           }`}
         >
           <div className="p-6">
-
             {/* NOTES HEADER */}
-
             <div className="mb-7 flex items-center justify-between">
               <div>
                 <p className="text-xs text-gray-400">
@@ -288,7 +404,6 @@ function App() {
             </div>
 
             {/* SEARCH */}
-
             <div
               className={`flex items-center gap-2 rounded-xl border px-3 py-3 ${
                 dark
@@ -322,7 +437,6 @@ function App() {
             </div>
 
             {/* NOTES COUNT */}
-
             <div className="mb-4 mt-7 flex items-center justify-between">
               <span className="text-xs font-medium text-gray-400">
                 {filteredNotes.length} NOTES
@@ -335,15 +449,11 @@ function App() {
             </div>
 
             {/* NOTE CARDS */}
-
             <div className="space-y-2">
               {filteredNotes.map((note) => (
                 <button
                   key={note.id}
-                  onClick={() => {
-                    selectNote(note.id);
-                    setMobilePanel("editor");
-                  }}
+                  onClick={() => handleSelectNote(note.id)}
                   className={`w-full rounded-xl border p-4 text-left transition duration-200 ${
                     activeId === note.id
                       ? dark
@@ -400,14 +510,12 @@ function App() {
         </section>
 
         {/* EDITOR */}
-
         <section
           className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${
             mobilePanel !== "editor" ? "max-md:hidden" : ""
           }`}
         >
           {/* EDITOR HEADER */}
-
           <header
             className={`sticky top-0 z-10 flex h-[68px] min-h-[68px] shrink-0 items-center justify-between border-b px-7 backdrop-blur-xl ${
               dark
@@ -458,12 +566,9 @@ function App() {
           </header>
 
           {/* EDITOR CONTENT */}
-
           {activeNote ? (
-            <div className="mx-auto w-full max-w-4xl px-8 py-12 pb-28 max-sm:px-5">
-
+            <div className="mx-auto w-full max-w-6xl px-8 py-12 pb-28 max-sm:px-5">
               {/* NOTE TAGS AND DATE */}
-
               <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-gray-400">
                 {activeNote.tags.map((tag) => (
                   <span
@@ -484,76 +589,100 @@ function App() {
               </div>
 
               {/* NOTE TITLE */}
-
               <input
                 value={activeNote.title}
                 onChange={(event) =>
-                  updateNote("title", event.target.value)
+                  updateNoteTitle(event.target.value)
                 }
                 placeholder="Untitled"
                 className="mb-7 w-full bg-transparent text-4xl font-semibold tracking-tight outline-none placeholder:text-gray-300 max-sm:text-3xl"
               />
 
-              {/* MARKDOWN TOOLBAR - MODULE 3 */}
-
+              {/* MARKDOWN TOOLBAR */}
               <div
-                className={`mb-4 flex flex-wrap items-center gap-1 rounded-xl border p-2 ${
+                className={`mb-5 rounded-xl border p-2 ${
                   dark
                     ? "border-white/10 bg-white/5"
                     : "border-gray-200 bg-white"
                 }`}
               >
-                {[
-                  "B",
-                  "I",
-                  "U",
-                  "H1",
-                  "H2",
-                  "•",
-                  "1.",
-                  "↗",
-                  "</>",
-                ].map((item) => (
-                  <button
-                    key={item}
-                    disabled
-                    title={item}
-                    className="rounded-md px-3 py-2 text-xs font-semibold text-gray-400"
-                  >
-                    {item}
-                  </button>
-                ))}
+                <MarkdownToolbar
+                  onFormat={handleFormat}
+                  disabled={!activeNote}
+                />
               </div>
 
-              {/* MARKDOWN INPUT */}
+              {/* EDITOR AND LIVE PREVIEW */}
+              <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+                {/* MARKDOWN INPUT */}
+                <div className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                      Markdown editor
+                    </span>
 
-              <textarea
-                value={activeNote.content}
-                onChange={(event) =>
-                  updateNote("content", event.target.value)
-                }
-                placeholder="Start writing your thoughts..."
-                className={`min-h-[55vh] w-full resize-y bg-transparent text-[15px] leading-8 outline-none placeholder:text-gray-400 ${
-                  dark
-                    ? "text-[#DCE2D7]"
-                    : "text-[#555B50]"
-                }`}
-              />
+                    <span className="text-xs text-gray-400">
+                      Write here
+                    </span>
+                  </div>
+
+                  <textarea
+                    ref={textareaRef}
+                    value={editorContent}
+                    onChange={(event) =>
+                      handleContentChange(event.target.value)
+                    }
+                    onKeyDown={handleEditorKeyDown}
+                    placeholder="Start writing your thoughts..."
+                    spellCheck
+                    className={`min-h-[55vh] w-full resize-y rounded-xl p-4 text-[15px] leading-8 outline-none ${
+                      dark
+                        ? "bg-white/[0.03] text-[#DCE2D7] placeholder:text-gray-500"
+                        : "bg-[#FAFAF8] text-[#555B50] placeholder:text-gray-400"
+                    }`}
+                  />
+                </div>
+
+                {/* LIVE MARKDOWN PREVIEW */}
+                <div className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                      Live preview
+                    </span>
+
+                    <span className="text-xs text-[#83A778]">
+                      Preview
+                    </span>
+                  </div>
+
+                  <div
+                    className={`min-h-[55vh] overflow-x-auto rounded-xl border p-5 ${
+                      dark
+                        ? "border-white/10 bg-white/[0.03]"
+                        : "border-gray-200 bg-white"
+                    }`}
+                  >
+                    <MarkdownPreview
+                      content={editorContent}
+                      dark={dark}
+                    />
+                  </div>
+                </div>
+              </div>
 
               {/* EDITOR FOOTER */}
-
               <div
-                className={`mt-5 flex items-center justify-between border-t pt-4 text-xs text-gray-400 ${
+                className={`mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-xs text-gray-400 ${
                   dark
                     ? "border-white/10"
                     : "border-black/[0.07]"
                 }`}
               >
-                <span>Markdown editor</span>
+                <span>Markdown editor · Autosaves after typing</span>
 
                 <span>
                   {
-                    activeNote.content
+                    editorContent
                       .trim()
                       .split(/\s+/)
                       .filter(Boolean).length
@@ -582,7 +711,6 @@ function App() {
       </div>
 
       {/* MOBILE NAVIGATION */}
-
       <div
         className={`fixed bottom-0 left-0 z-20 hidden w-full border-t p-3 pb-[max(12px,env(safe-area-inset-bottom))] max-md:flex ${
           dark
@@ -615,9 +743,11 @@ function App() {
               } else if (id === "editor" && !activeNote) {
                 createNote();
               } else {
-                setMobilePanel(
-                  id as "notes" | "editor"
-                );
+                if (id === "notes") {
+                  saveCurrentDraft();
+                }
+
+                setMobilePanel(id as "notes" | "editor");
               }
             }}
             className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-xs transition ${
@@ -633,7 +763,6 @@ function App() {
       </div>
 
       {/* MOBILE SIDEBAR DRAWER */}
-
       {mobilePanel === "sidebar" && (
         <div className="fixed inset-0 z-30 hidden max-md:block">
           <button
