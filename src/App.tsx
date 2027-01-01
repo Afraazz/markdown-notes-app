@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+
 import {
   Search,
   Plus,
@@ -20,32 +21,105 @@ import {
 import { useNotesStore } from "./store/useNotesStore";
 import MarkdownToolbar from "./components/MarkdownToolbar";
 import MarkdownPreview from "./components/MarkdownPreview";
+import TagManager from "./components/TagManager";
 import { formatMarkdown } from "./utils/markdown";
 import type { MarkdownFormat } from "./utils/markdown";
 import { useDebounce } from "./hooks/useDebounce";
 
+type WorkspaceFilter = "all" | "pinned" | "recent";
+
+function HighlightText({
+  text,
+  query,
+}: {
+  text: string;
+  query: string;
+}) {
+  const cleanQuery = query.trim();
+
+  if (!cleanQuery) return <>{text}</>;
+
+  const escapedQuery = cleanQuery.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
+
+  const parts = text.split(
+    new RegExp(`(${escapedQuery})`, "gi")
+  );
+
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.toLowerCase() === cleanQuery.toLowerCase() ? (
+          <mark
+            key={`${part}-${index}`}
+            className="rounded bg-[#DCE8B8] px-0.5 text-[#273522]"
+          >
+            {part}
+          </mark>
+        ) : (
+          <span key={`${part}-${index}`}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
 function App() {
-  // Zustand global state
+  // GLOBAL STATE
   const notes = useNotesStore((state) => state.notes);
   const activeId = useNotesStore((state) => state.activeNoteId);
 
-  // Zustand actions
-  const addNote = useNotesStore((state) => state.addNote);
-  const updateStoreNote = useNotesStore((state) => state.updateNote);
-  const deleteNote = useNotesStore((state) => state.deleteNote);
-  const selectNote = useNotesStore((state) => state.selectNote);
-  const toggleStorePin = useNotesStore((state) => state.togglePin);
+  // PERSISTENT THEME
+  const dark = useNotesStore((state) => state.isDarkMode);
 
-  // Local UI state
+  const toggleDarkMode = useNotesStore(
+    (state) => state.toggleDarkMode
+  );
+
+  // STORE ACTIONS
+  const addNote = useNotesStore((state) => state.addNote);
+
+  const updateStoreNote = useNotesStore(
+    (state) => state.updateNote
+  );
+
+  const deleteNote = useNotesStore(
+    (state) => state.deleteNote
+  );
+
+  const selectNote = useNotesStore(
+    (state) => state.selectNote
+  );
+
+  const toggleStorePin = useNotesStore(
+    (state) => state.togglePin
+  );
+
+  const addTag = useNotesStore(
+    (state) => state.addTag
+  );
+
+  const removeTag = useNotesStore(
+    (state) => state.removeTag
+  );
+
+  // LOCAL UI STATE
   const [search, setSearch] = useState("");
-  const [dark, setDark] = useState(false);
+
+  const [activeFilter, setActiveFilter] =
+    useState<WorkspaceFilter>("all");
+
   const [mobilePanel, setMobilePanel] = useState<
     "sidebar" | "notes" | "editor"
   >("editor");
 
-  const activeNote = notes.find((note) => note.id === activeId);
+  const activeNote = notes.find(
+    (note) => note.id === activeId
+  );
 
-  // Local editor draft
+  // EDITOR DRAFT
   const [draft, setDraft] = useState({
     noteId: activeId,
     content: activeNote?.content ?? "",
@@ -53,16 +127,18 @@ function App() {
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Debounced content for autosave
-  const debouncedContent = useDebounce(draft.content, 600);
+  // AUTOSAVE
+  const debouncedContent = useDebounce(
+    draft.content,
+    600
+  );
 
-  // Use the current note's draft only
   const editorContent =
     draft.noteId === activeId
       ? draft.content
       : activeNote?.content ?? "";
 
-  // Load content when switching notes
+  // LOAD SELECTED NOTE
   useEffect(() => {
     setDraft({
       noteId: activeNote?.id ?? null,
@@ -70,15 +146,23 @@ function App() {
     });
   }, [activeId]);
 
-  // Save content after the user stops typing
+  // SAVE CONTENT AFTER TYPING STOPS
   useEffect(() => {
     if (!activeId || draft.noteId !== activeId) return;
+
     if (debouncedContent !== draft.content) return;
 
-    const currentNote = notes.find((note) => note.id === activeId);
+    const currentNote = notes.find(
+      (note) => note.id === activeId
+    );
 
-    if (currentNote && currentNote.content !== debouncedContent) {
-      updateStoreNote(activeId, { content: debouncedContent });
+    if (
+      currentNote &&
+      currentNote.content !== debouncedContent
+    ) {
+      updateStoreNote(activeId, {
+        content: debouncedContent,
+      });
     }
   }, [
     activeId,
@@ -89,7 +173,7 @@ function App() {
     updateStoreNote,
   ]);
 
-  // Save the current draft immediately when leaving a note
+  // SAVE CURRENT DRAFT
   const saveCurrentDraft = () => {
     if (!draft.noteId) return;
 
@@ -97,14 +181,17 @@ function App() {
       (note) => note.id === draft.noteId
     );
 
-    if (currentNote && currentNote.content !== draft.content) {
+    if (
+      currentNote &&
+      currentNote.content !== draft.content
+    ) {
       updateStoreNote(draft.noteId, {
         content: draft.content,
       });
     }
   };
 
-  // Update local editor content
+  // UPDATE EDITOR CONTENT
   const handleContentChange = (value: string) => {
     if (!activeId) return;
 
@@ -114,11 +201,12 @@ function App() {
     });
   };
 
-  // Apply Markdown formatting
+  // MARKDOWN FORMATTING
   const handleFormat = (format: MarkdownFormat) => {
     if (!activeId) return;
 
     const textarea = textareaRef.current;
+
     if (!textarea) return;
 
     const result = formatMarkdown(
@@ -132,6 +220,7 @@ function App() {
 
     requestAnimationFrame(() => {
       textarea.focus();
+
       textarea.setSelectionRange(
         result.selectionStart,
         result.selectionEnd
@@ -139,7 +228,7 @@ function App() {
     });
   };
 
-  // Keyboard shortcuts
+  // KEYBOARD SHORTCUTS
   const handleEditorKeyDown = (
     event: KeyboardEvent<HTMLTextAreaElement>
   ) => {
@@ -159,40 +248,79 @@ function App() {
     }
   };
 
-  // Search notes
+  // FILTER NOTES AND SEARCH
   const filteredNotes = useMemo(() => {
     const query = search.toLowerCase().trim();
 
+    const sevenDaysAgo =
+      Date.now() - 7 * 24 * 60 * 60 * 1000;
+
     return notes
       .filter((note) => {
-        return (
+        const matchesSearch =
+          !query ||
           note.title.toLowerCase().includes(query) ||
           note.content.toLowerCase().includes(query) ||
           note.tags.some((tag) =>
             tag.toLowerCase().includes(query)
-          )
-        );
-      })
-      .sort(
-        (a, b) => Number(b.isPinned) - Number(a.isPinned)
-      );
-  }, [notes, search]);
+          );
 
-  // Create note
+        const updatedTime = new Date(
+          note.updatedAt
+        ).getTime();
+
+        const matchesFilter =
+          activeFilter === "all" ||
+          (activeFilter === "pinned" && note.isPinned) ||
+          (activeFilter === "recent" &&
+            updatedTime >= sevenDaysAgo);
+
+        return matchesSearch && matchesFilter;
+      })
+      .sort((a, b) => {
+        if (activeFilter === "recent") {
+          return (
+            new Date(b.updatedAt).getTime() -
+            new Date(a.updatedAt).getTime()
+          );
+        }
+
+        return (
+          Number(b.isPinned) -
+          Number(a.isPinned)
+        );
+      });
+  }, [notes, search, activeFilter]);
+
+  // CHANGE WORKSPACE FILTER
+  const selectFilter = (filter: WorkspaceFilter) => {
+    setActiveFilter(filter);
+    setSearch("");
+    setMobilePanel("notes");
+  };
+
+  const currentFilterLabel =
+    activeFilter === "pinned"
+      ? "Pinned"
+      : activeFilter === "recent"
+        ? "Recent"
+        : "All notes";
+
+  // CREATE NOTE
   const createNote = () => {
     saveCurrentDraft();
     addNote();
     setMobilePanel("editor");
   };
 
-  // Select a note
+  // SELECT NOTE
   const handleSelectNote = (noteId: string) => {
     saveCurrentDraft();
     selectNote(noteId);
     setMobilePanel("editor");
   };
 
-  // Update note title
+  // UPDATE NOTE TITLE
   const updateNoteTitle = (value: string) => {
     if (!activeId) return;
 
@@ -201,14 +329,28 @@ function App() {
     });
   };
 
-  // Pin / unpin active note
+  // PIN / UNPIN NOTE
   const togglePin = () => {
     if (!activeId) return;
 
     toggleStorePin(activeId);
   };
 
-  // Delete active note
+  // ADD TAG
+  const handleAddTag = (tag: string) => {
+    if (!activeId) return;
+
+    addTag(activeId, tag);
+  };
+
+  // REMOVE TAG
+  const handleRemoveTag = (tag: string) => {
+    if (!activeId) return;
+
+    removeTag(activeId, tag);
+  };
+
+  // DELETE NOTE
   const handleDeleteNote = () => {
     if (!activeId) return;
 
@@ -221,7 +363,7 @@ function App() {
     }
   };
 
-  // Theme styles
+  // THEME STYLES
   const theme = dark
     ? "bg-[#151714] text-[#E9EDE5]"
     : "bg-[#FAFAF8] text-[#252820]";
@@ -241,6 +383,15 @@ function App() {
   const tagTheme = dark
     ? "bg-[#303B2E] text-[#C5D9BA]"
     : "bg-[#E9EEE6] text-[#526B4D]";
+
+  // DYNAMIC TAGS
+  const allTags = useMemo(
+    () =>
+      Array.from(
+        new Set(notes.flatMap((note) => note.tags))
+      ).sort((a, b) => a.localeCompare(b)),
+    [notes]
+  );
 
   return (
     <main
@@ -279,21 +430,20 @@ function App() {
             New note
           </button>
 
-          {/* WORKSPACE */}
+          {/* WORKSPACE FILTERS */}
           <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
             Workspace
           </p>
 
           <nav className="shrink-0 space-y-1">
             <button
-              onClick={() => {
-                setSearch("");
-                setMobilePanel("notes");
-              }}
+              onClick={() => selectFilter("all")}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                dark
-                  ? "bg-[#303B2E] text-[#DCE9D5]"
-                  : "bg-[#E8EDE4] text-[#354A35]"
+                activeFilter === "all"
+                  ? dark
+                    ? "bg-[#303B2E] text-[#DCE9D5]"
+                    : "bg-[#E8EDE4] text-[#354A35]"
+                  : `text-gray-500 ${mutedHover}`
               }`}
             >
               <FileText size={17} />
@@ -304,57 +454,79 @@ function App() {
             </button>
 
             <button
-              onClick={() => setSearch("")}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+              onClick={() => selectFilter("pinned")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+                activeFilter === "pinned"
+                  ? dark
+                    ? "bg-[#303B2E] text-[#DCE9D5]"
+                    : "bg-[#E8EDE4] text-[#354A35]"
+                  : `text-gray-500 ${mutedHover}`
+              }`}
             >
               <Pin size={16} />
               Pinned
+              <span className="ml-auto text-xs">
+                {notes.filter((note) => note.isPinned).length}
+              </span>
             </button>
 
             <button
-              onClick={() => setSearch("")}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
+              onClick={() => selectFilter("recent")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+                activeFilter === "recent"
+                  ? dark
+                    ? "bg-[#303B2E] text-[#DCE9D5]"
+                    : "bg-[#E8EDE4] text-[#354A35]"
+                  : `text-gray-500 ${mutedHover}`
+              }`}
             >
               <Clock3 size={16} />
               Recent
             </button>
           </nav>
 
-          {/* TAGS */}
+          {/* DYNAMIC TAGS */}
           <div className="mb-3 mt-10 flex shrink-0 items-center justify-between px-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
               Your tags
             </p>
 
-            <Plus size={15} className="text-gray-400" />
+            <Hash size={15} className="text-gray-400" />
           </div>
 
           <div className="shrink-0 space-y-1">
-            {[
-              "Personal",
-              "Development",
-              "Projects",
-              "Learning",
-              "Work",
-            ].map((tag) => (
-              <button
-                key={tag}
-                onClick={() => {
-                  setSearch(tag);
-                  setMobilePanel("notes");
-                }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-500 transition ${mutedHover}`}
-              >
-                <Hash size={15} />
-                {tag}
-              </button>
-            ))}
+            {allTags.length > 0 ? (
+              allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => {
+                    setActiveFilter("all");
+                    setSearch(tag);
+                    setMobilePanel("notes");
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
+                    search.toLowerCase() === tag.toLowerCase()
+                      ? dark
+                        ? "bg-[#303B2E] text-[#C5D9BA]"
+                        : "bg-[#E9EEE6] text-[#354A35]"
+                      : `text-gray-500 ${mutedHover}`
+                  }`}
+                >
+                  <Hash size={15} />
+                  <span className="truncate">{tag}</span>
+                </button>
+              ))
+            ) : (
+              <p className="px-3 py-2 text-xs text-gray-400">
+                No tags yet
+              </p>
+            )}
           </div>
 
-          {/* BOTTOM SETTINGS */}
+          {/* SETTINGS */}
           <div className="mt-auto shrink-0 pt-10">
             <button
-              onClick={() => setDark(!dark)}
+              onClick={toggleDarkMode}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 transition ${mutedHover}`}
             >
               {dark ? (
@@ -363,7 +535,9 @@ function App() {
                 <Moon size={17} />
               )}
 
-              {dark ? "Light appearance" : "Dark appearance"}
+              {dark
+                ? "Light appearance"
+                : "Dark appearance"}
             </button>
 
             <button
@@ -382,6 +556,7 @@ function App() {
           }`}
         >
           <div className="p-6">
+
             {/* NOTES HEADER */}
             <div className="mb-7 flex items-center justify-between">
               <div>
@@ -390,7 +565,7 @@ function App() {
                 </p>
 
                 <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-                  All notes
+                  {currentFilterLabel}
                 </h1>
               </div>
 
@@ -466,7 +641,10 @@ function App() {
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-semibold">
-                      {note.title || "Untitled"}
+                      <HighlightText
+                        text={note.title || "Untitled"}
+                        query={search}
+                      />
                     </span>
 
                     {note.isPinned && (
@@ -478,7 +656,10 @@ function App() {
                   </div>
 
                   <p className="mb-3 line-clamp-2 text-xs leading-5 text-gray-400">
-                    {note.content.replace(/[#*`>-]/g, "")}
+                    <HighlightText
+                      text={note.content.replace(/[#*`>-]/g, "")}
+                      query={search}
+                    />
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -524,7 +705,7 @@ function App() {
             }`}
           >
             <div className="flex min-w-0 items-center gap-3 text-xs text-gray-400">
-              <span>All notes</span>
+              <span>{currentFilterLabel}</span>
               <span>/</span>
 
               <span className="truncate text-current">
@@ -568,18 +749,17 @@ function App() {
           {/* EDITOR CONTENT */}
           {activeNote ? (
             <div className="mx-auto w-full max-w-6xl px-8 py-12 pb-28 max-sm:px-5">
-              {/* NOTE TAGS AND DATE */}
-              <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-gray-400">
-                {activeNote.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className={`rounded-md px-2.5 py-1 ${tagTheme}`}
-                  >
-                    {tag}
-                  </span>
-                ))}
 
-                <span className="ml-auto whitespace-nowrap">
+              {/* TAG MANAGER */}
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <TagManager
+                  tags={activeNote.tags}
+                  onAddTag={handleAddTag}
+                  onRemoveTag={handleRemoveTag}
+                  dark={dark}
+                />
+
+                <span className="whitespace-nowrap text-xs text-gray-400">
                   <Clock3
                     size={13}
                     className="mr-1 inline"
@@ -612,8 +792,9 @@ function App() {
                 />
               </div>
 
-              {/* EDITOR AND LIVE PREVIEW */}
+              {/* EDITOR AND PREVIEW */}
               <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+
                 {/* MARKDOWN INPUT */}
                 <div className="min-w-0">
                   <div className="mb-3 flex items-center justify-between">
@@ -643,7 +824,7 @@ function App() {
                   />
                 </div>
 
-                {/* LIVE MARKDOWN PREVIEW */}
+                {/* LIVE PREVIEW */}
                 <div className="min-w-0">
                   <div className="mb-3 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
@@ -678,7 +859,9 @@ function App() {
                     : "border-black/[0.07]"
                 }`}
               >
-                <span>Markdown editor · Autosaves after typing</span>
+                <span>
+                  Markdown editor · Autosaves after typing
+                </span>
 
                 <span>
                   {
@@ -747,7 +930,9 @@ function App() {
                   saveCurrentDraft();
                 }
 
-                setMobilePanel(id as "notes" | "editor");
+                setMobilePanel(
+                  id as "notes" | "editor"
+                );
               }
             }}
             className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-xs transition ${
@@ -762,7 +947,7 @@ function App() {
         ))}
       </div>
 
-      {/* MOBILE SIDEBAR DRAWER */}
+      {/* MOBILE SIDEBAR */}
       {mobilePanel === "sidebar" && (
         <div className="fixed inset-0 z-30 hidden max-md:block">
           <button
@@ -805,59 +990,99 @@ function App() {
               New note
             </button>
 
+            {/* MOBILE WORKSPACE FILTERS */}
             <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
               Workspace
             </p>
 
-            <button
-              onClick={() => {
-                setSearch("");
-                setMobilePanel("notes");
-              }}
-              className={`mb-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
-                dark
-                  ? "bg-[#303B2E] text-[#DCE9D5]"
-                  : "bg-[#E8EDE4] text-[#354A35]"
-              }`}
-            >
-              <FileText size={17} />
-              All notes
-              <span className="ml-auto">
-                {notes.length}
-              </span>
-            </button>
+            <div className="space-y-1">
+              <button
+                onClick={() => selectFilter("all")}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                  activeFilter === "all"
+                    ? dark
+                      ? "bg-[#303B2E] text-[#DCE9D5]"
+                      : "bg-[#E8EDE4] text-[#354A35]"
+                    : `text-gray-500 ${mutedHover}`
+                }`}
+              >
+                <FileText size={17} />
+                All notes
+                <span className="ml-auto">
+                  {notes.length}
+                </span>
+              </button>
 
+              <button
+                onClick={() => selectFilter("pinned")}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                  activeFilter === "pinned"
+                    ? dark
+                      ? "bg-[#303B2E] text-[#DCE9D5]"
+                      : "bg-[#E8EDE4] text-[#354A35]"
+                    : `text-gray-500 ${mutedHover}`
+                }`}
+              >
+                <Pin size={16} />
+                Pinned
+              </button>
+
+              <button
+                onClick={() => selectFilter("recent")}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                  activeFilter === "recent"
+                    ? dark
+                      ? "bg-[#303B2E] text-[#DCE9D5]"
+                      : "bg-[#E8EDE4] text-[#354A35]"
+                    : `text-gray-500 ${mutedHover}`
+                }`}
+              >
+                <Clock3 size={16} />
+                Recent
+              </button>
+            </div>
+
+            {/* MOBILE TAGS */}
             <p className="mb-3 mt-8 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-400">
               Your tags
             </p>
 
-            {[
-              "Personal",
-              "Development",
-              "Projects",
-              "Learning",
-              "Work",
-            ].map((tag) => (
-              <button
-                key={tag}
-                onClick={() => {
-                  setSearch(tag);
-                  setMobilePanel("notes");
-                }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 ${mutedHover}`}
-              >
-                <Hash size={15} />
-                {tag}
-              </button>
-            ))}
+            {allTags.length > 0 ? (
+              allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => {
+                    setActiveFilter("all");
+                    setSearch(tag);
+                    setMobilePanel("notes");
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-500 ${mutedHover}`}
+                >
+                  <Hash size={15} />
+                  <span className="truncate">{tag}</span>
+                </button>
+              ))
+            ) : (
+              <p className="px-3 py-2 text-xs text-gray-400">
+                No tags yet
+              </p>
+            )}
 
+            {/* MOBILE SETTINGS */}
             <div className="mt-auto pt-10">
               <button
-                onClick={() => setDark(!dark)}
+                onClick={toggleDarkMode}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-500"
               >
-                {dark ? <Sun size={17} /> : <Moon size={17} />}
-                {dark ? "Light appearance" : "Dark appearance"}
+                {dark ? (
+                  <Sun size={17} />
+                ) : (
+                  <Moon size={17} />
+                )}
+
+                {dark
+                  ? "Light appearance"
+                  : "Dark appearance"}
               </button>
 
               <button
